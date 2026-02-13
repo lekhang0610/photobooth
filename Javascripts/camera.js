@@ -1,142 +1,100 @@
-// constants
+// camera.js - Hoàn thiện
 const WIDTH = 1176, HEIGHT = 1470, HALF = HEIGHT / 2;
 
-// dom elements
 const elements = {
   video: document.getElementById('liveVideo'),
   canvas: document.getElementById('finalCanvas'),
   ctx: document.getElementById('finalCanvas').getContext('2d'),
   takePhotoBtn: document.getElementById('takePhoto'),
-  downloadBtn: document.getElementById('downloadBtn'),
   countdownEl: document.querySelector('.countdown-timer')
 };
 
-let photoStage = 0; // 0=top,1=bottom,2=done
+let photoStage = 0; 
 
-// move video to half
-const moveVideoToHalf = i => {
-  const { video } = elements;
-  video.style.display = 'block';
-  video.style.top = i === 0 ? '0' : '50%';
-  video.style.left = '0';
-  video.style.width = '100%';
-  video.style.height = '50%';
+const setupCamera = () => {
+  // Độ phân giải 720p để đảm bảo mượt mà trên mọi thiết bị
+  navigator.mediaDevices.getUserMedia({ 
+    video: { width: 1280, height: 720, facingMode: 'user' }, 
+    audio: false 
+  })
+    .then(stream => { 
+      elements.video.srcObject = stream;
+      elements.video.onloadedmetadata = () => {
+        elements.video.play();
+        elements.video.style.display = 'block';
+        moveVideoToHalf(0);
+        elements.takePhotoBtn.disabled = false;
+      };
+    })
+    .catch(err => alert('Ngọc ơi, nhớ cho phép trình duyệt truy cập Camera nha!'));
 };
 
-// countdown
+const moveVideoToHalf = i => {
+  elements.video.style.top = i === 0 ? '0' : '50%';
+};
+
 const startCountdown = callback => {
   let count = 3;
-  const { countdownEl } = elements;
-  countdownEl.textContent = count;
-  countdownEl.style.display = 'flex';
+  elements.countdownEl.textContent = count;
+  elements.countdownEl.style.display = 'flex';
   const intervalId = setInterval(() => {
     count--;
-    if (count > 0) countdownEl.textContent = count;
+    if (count > 0) elements.countdownEl.textContent = count;
     else {
       clearInterval(intervalId);
-      countdownEl.style.display = 'none';
+      elements.countdownEl.style.display = 'none';
       callback();
     }
   }, 1000);
 };
 
-// capture photo
 const capturePhoto = () => {
-  const { video, ctx, takePhotoBtn } = elements;
+  const { video, ctx } = elements;
   const yOffset = photoStage === 0 ? 0 : HALF;
   const vW = video.videoWidth, vH = video.videoHeight;
   const targetAspect = WIDTH / HALF, vAspect = vW / vH;
   let sx, sy, sw, sh;
 
-  if (vAspect > targetAspect) { sh = vH; sw = vH * targetAspect; sx = (vW - sw) / 2; sy = 0; }
-  else { sw = vW; sh = vW / targetAspect; sx = 0; sy = (vH - sh) / 2; }
+  if (vAspect > targetAspect) { 
+    sh = vH; sw = vH * targetAspect; sx = (vW - sw) / 2; sy = 0; 
+  } else { 
+    sw = vW; sh = vW / targetAspect; sx = 0; sy = (vH - sh) / 2; 
+  }
 
   ctx.save();
   ctx.translate(WIDTH, 0);
-  ctx.scale(-1, 1);
+  ctx.scale(-1, 1); // Lật gương để chụp ảnh tự nhiên
   ctx.drawImage(video, sx, sy, sw, sh, 0, yOffset, WIDTH, HALF);
   ctx.restore();
 
   photoStage++;
-  if (photoStage === 1) { moveVideoToHalf(1); takePhotoBtn.disabled = false; }
-  else if (photoStage === 2) finalizePhotoStrip();
+  if (photoStage === 1) { 
+    moveVideoToHalf(1); 
+    elements.takePhotoBtn.disabled = false; 
+  } else if (photoStage === 2) {
+    finalizePhotoStrip();
+  }
 };
 
-// finalize photo strip
 const finalizePhotoStrip = () => {
   const { video, ctx, canvas } = elements;
   video.style.display = 'none';
   const frame = new Image();
-  frame.src = 'Assets/fish-photobooth/camerapage/frame.png';
   frame.onload = () => {
     ctx.drawImage(frame, 0, 0, WIDTH, HEIGHT);
     localStorage.setItem('photoStrip', canvas.toDataURL('image/png'));
-    setTimeout(() => window.location.href = 'final.html', 50);
+    setTimeout(() => window.location.href = 'final.html', 100);
   };
-  frame.complete && frame.onload();
+  frame.src = 'Assets/fish-photobooth/camerapage/frame.png'; // Lưu ý viết hoa chữ Assets
 };
 
-// download photo
-const downloadPhoto = () => {
-  elements.canvas.toBlob(blob => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'photo-strip.png';
-    a.click();
-  }, 'image/png');
-};
-
-// setup camera (Bản cập nhật)
-const setupCamera = () => {
-  // Hạ thấp độ phân giải lý tưởng xuống 1080p để tăng tính tương thích
-  navigator.mediaDevices.getUserMedia({ 
-    video: { 
-      width: { ideal: 1920 }, 
-      height: { ideal: 1080 }, 
-      facingMode: 'user' 
-    }, 
-    audio: false 
-  })
-    .then(stream => { 
-      elements.video.srcObject = stream;
-      
-      // Quan trọng: Đợi video tải xong thông tin rồi mới phát và hiển thị
-      elements.video.onloadedmetadata = () => {
-        elements.video.play(); 
-        moveVideoToHalf(0);
-        // Sau khi camera sẵn sàng, ta mới cho phép bấm nút chụp
-        elements.takePhotoBtn.disabled = false;
-      };
-    })
-    .catch(err => {
-      console.error(err);
-      alert('Camera access failed: ' + err.name);
-    });
-};
-
-// setup events
-const setupEventListeners = () => {
-  const { takePhotoBtn, downloadBtn } = elements;
-
-  takePhotoBtn.addEventListener('click', () => {
-    if (photoStage > 1) return;
-    takePhotoBtn.disabled = true;
+const initPhotoBooth = () => { 
+  setupCamera(); 
+  elements.takePhotoBtn.addEventListener('click', () => {
+    if (photoStage >= 2) return;
+    elements.takePhotoBtn.disabled = true;
     startCountdown(capturePhoto);
   });
-
-  downloadBtn.addEventListener('click', downloadPhoto);
-  window.addEventListener('resize', () => {
-    if (photoStage === 0) moveVideoToHalf(0);
-    else if (photoStage === 1) moveVideoToHalf(1);
-  });
 };
 
-// initialize photo booth
-const initPhotoBooth = () => { setupCamera(); setupEventListeners(); };
 initPhotoBooth();
-
-// logo redirect
-document.addEventListener('DOMContentLoaded', () => {
-  const logo = document.querySelector('.logo');
-  if (logo) logo.addEventListener('click', () => window.location.href = 'index.html');
-});
