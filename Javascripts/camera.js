@@ -86,11 +86,32 @@ const downloadPhoto = () => {
   }, 'image/png');
 };
 
-// setup camera
+// setup camera (Bản cập nhật)
 const setupCamera = () => {
-  navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 2560 }, height: { ideal: 1440 }, facingMode: 'user' }, audio: false })
-    .then(stream => { elements.video.srcObject = stream; elements.video.play(); moveVideoToHalf(0); })
-    .catch(err => alert('Camera access failed: ' + err));
+  // Hạ thấp độ phân giải lý tưởng xuống 1080p để tăng tính tương thích
+  navigator.mediaDevices.getUserMedia({ 
+    video: { 
+      width: { ideal: 1920 }, 
+      height: { ideal: 1080 }, 
+      facingMode: 'user' 
+    }, 
+    audio: false 
+  })
+    .then(stream => { 
+      elements.video.srcObject = stream;
+      
+      // Quan trọng: Đợi video tải xong thông tin rồi mới phát và hiển thị
+      elements.video.onloadedmetadata = () => {
+        elements.video.play(); 
+        moveVideoToHalf(0);
+        // Sau khi camera sẵn sàng, ta mới cho phép bấm nút chụp
+        elements.takePhotoBtn.disabled = false;
+      };
+    })
+    .catch(err => {
+      console.error(err);
+      alert('Camera access failed: ' + err.name);
+    });
 };
 
 // setup events
